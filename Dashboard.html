@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description"
+    content="USASpending Business Development Dashboard - Track government contract opportunities">
+  <title>Business Development Dashboard</title>
+
+  <?!= include('style'); ?>
+</head>
+
+<body>
+  <!-- Header -->
+  <div class="header">
+    <h1>Business Development Tool</h1>
+    <p>Track and analyze government contract opportunities</p>
+  </div>
+
+  <div class="container">
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay" style="display: none;">
+      <div class="loader">
+        <div class="box box-1">
+          <div class="side-left"></div>
+          <div class="side-right"></div>
+          <div class="side-top"></div>
+        </div>
+        <div class="box box-2">
+          <div class="side-left"></div>
+          <div class="side-right"></div>
+          <div class="side-top"></div>
+        </div>
+        <div class="box box-3">
+          <div class="side-left"></div>
+          <div class="side-right"></div>
+          <div class="side-top"></div>
+        </div>
+        <div class="box box-4">
+          <div class="side-left"></div>
+          <div class="side-right"></div>
+          <div class="side-top"></div>
+        </div>
+      </div>
+      <p id="loadingMessage">Gathering awards...</p>
+    </div>
+
+    <!-- Error Message -->
+    <div id="errorMessage" class="error-message" style="display: none;">
+      <strong>⚠️ Error</strong>
+      <p id="errorText"></p>
+      <button class="btn btn-secondary" onclick="retryLoad()">Retry</button>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Contracts</div>
+        <div class="stat-value" id="totalRecords">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Value</div>
+        <div class="stat-value currency" id="totalValue">$0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Unique Agencies</div>
+        <div class="stat-value" id="uniqueAgencies">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Average Value</div>
+        <div class="stat-value currency" id="avgValue">$0</div>
+      </div>
+    </div>
+
+    <!-- Filters Section -->
+    <div class="filters-section">
+      <h3 style="margin-bottom: 1rem;">🔍 Search & Filter</h3>
+      <div class="filters-grid">
+        <div class="filter-group">
+          <label for="searchTerm">Search All Fields</label>
+          <input type="text" id="searchTerm" placeholder="Enter search term..." aria-label="Search contracts">
+        </div>
+        <div class="filter-group">
+          <label for="agencyFilter">Agency</label>
+          <select id="agencyFilter" aria-label="Filter by agency">
+            <option value="">All Agencies</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="naicsFilter">NAICS Code</label>
+          <select id="naicsFilter" aria-label="Filter by NAICS code">
+            <option value="">All NAICS</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="minValue">Min Contract Value</label>
+          <input type="number" id="minValue" placeholder="$0" aria-label="Minimum contract value">
+        </div>
+        <div class="filter-group">
+          <label for="expirationFilter">⏰ Expiration Status</label>
+          <select id="expirationFilter" aria-label="Filter by expiration status">
+            <option value="">All Contracts</option>
+            <option value="Expiring">🔴 Expiring (≤30 days)</option>
+            <option value="1 Year Exp">🟡 1 Year Exp (≤1 year)</option>
+            <option value="2 Year Exp">🟢 2 Year Exp (≤2 years)</option>
+            <option value="2+ Years">⚪ 2+ Years</option>
+            <option value="Expired">⚫ Expired</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Server Side Checkbox Filtering --> 
+        <div class="button-group">
+        <button class="btn btn-secondary" onclick="resetFilters()" aria-label="Reset filters">
+          Reset Filters
+        </button>
+        <button class="btn btn-export" onclick="exportData()" aria-label="Export data to sheet">
+          Export to Sheet
+        </button>
+        <label style="margin-left: 1rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+          <input type="checkbox" id="serverSideToggle">
+          <span style="font-size: 0.85rem;">Use server-side search</span>
+          </label>
+         </div>
+    </div>
+
+    <!-- Column Selector -->
+    <div class="column-selector-section">
+      <button class="btn btn-secondary" onclick="toggleColumnSelector()" aria-label="Customize visible columns">
+        ⚙️ Customize Columns
+      </button>
+      <div id="columnSelector" class="column-selector" style="display: none;" role="dialog"
+        aria-label="Column selector">
+        <div class="column-selector-header">
+          <h4>Select Columns to Display</h4>
+          <div>
+            <button class="btn-link" onclick="selectAllColumns()">Select All</button>
+            <button class="btn-link" onclick="selectDefaultColumns()">Default</button>
+          </div>
+        </div>
+        <div id="columnCheckboxes" class="column-checkboxes" role="group"></div>
+      </div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="data-section">
+     <div class="data-header">
+  <h2>Contract Data</h2>
+  <div style="display: flex; align-items: center; gap: 1rem;">
+    <span class="record-count" id="recordCount">0 records</span>
+    <div id="paginationControls" style="display: none; align-items: center; gap: 0.5rem; font-size: 0.85rem;">
+      <button class="btn btn-secondary" id="prevPageBtn">Prev</button>
+      <button class="btn btn-secondary" id="nextPageBtn">Next</button>
+      <span id="pageInfo"></span>
+    </div>
+  </div>
+</div>
+
+<div class="table-container" id="tableContainer" role="region" aria-label="Contract data table">
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading contract data...</p>
+    </div>
+  </div>
+</div>
+
+  <script>
+    // ============================================================================
+    // GLOBAL STATE & CONFIGURATION
+    // ============================================================================
+            
+    let allData = [];
+    let filteredData = [];
+    let isLoading = false;
+    let loadingMessageInterval = null;
+    
+    // Sort Column global
+    
+    let currentPage = 1;
+    const DEFAULT_PAGE_SIZE = 50;
+    let lastServerResultMeta = {
+    totalRows: 0,
+    pageSize: DEFAULT_PAGE_SIZE
+    };
+
+    let sortState = {
+      column: null,
+      direction: 'asc'  // 'asc' or 'desc'
+      };
+    
+    
+    const LOADING_MESSAGES = [
+      'Gathering awards...',
+      'Loading contracts...',
+      'Processing data...',
+      'Analyzing opportunities...',
+      'Preparing dashboard...'
+    ];
+    let currentMessageIndex = 0;
+    
+    // Column order configuration
+    const COLUMN_ORDER = [
+      'Award PIID',
+      'Contract Title',
+      'Awarding Agency',
+      'Awarding Sub Agency',
+      'Performance Start Date',
+      'Performance End Date',
+      'Potential Total Value',
+      'Contract Pricing Type',
+      'Award Type',
+      'NAICS Code',
+      'NAICS Description',
+      'Product/Service Code',
+      'Product/Service Description',
+      'Business Size',
+      'Small Business Program',
+      'Expiration Status',
+      'Commercial Item Procedures',
+      'County Local Government',
+      'City Local Government',
+      'Recipient Name',
+      'Recipient Address',
+      'Recipient Parent UEI',
+      'Recipient City',
+      'Recipient Country',
+      'US Local Government',
+      'Parent Award Agency'
+    ];
+    
+    const DEFAULT_COLUMNS = COLUMN_ORDER.slice(0, 10);
+    window.visibleColumns = DEFAULT_COLUMNS;
+    window.allAvailableColumns = [];
+
+  //Pagination Controls
+    function updatePaginationControls(meta) {
+  const controls = document.getElementById('paginationControls');
+  const pageInfo = document.getElementById('pageInfo');
+  const prevBtn = document.getElementById('prevPageBtn');
+  const nextBtn = document.getElementById('nextPageBtn');
+
+  if (!controls || !pageInfo || !prevBtn || !nextBtn) return;
+
+  const totalRows = meta.totalRows || 0;
+  const pageSize = meta.pageSize || DEFAULT_PAGE_SIZE;
+  const totalPages = pageSize > 0 ? Math.ceil(totalRows / pageSize) : 1;
+
+  if (totalRows === 0 || totalPages === 1) {
+    controls.style.display = 'none';
+    return;
+  }
+
+  controls.style.display = 'flex';
+  pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+
+  prevBtn.disabled = currentPage <= 1;
+  nextBtn.disabled = currentPage >= totalPages;
+}
+
+    // ============================================================================
+    // ERROR HANDLING
+    // ============================================================================
+    
+        // NOTE: The original implementations of showError(message) and hideError()
+    // have been intentionally removed for this assessment.
+    // Re‑implement these helpers to surface errors to users in a clear, user‑friendly way.
+    function showError(message) {
+  console.error('Dashboard error:', message);
+
+  const errorBox = document.getElementById('errorMessage');
+  const errorText = document.getElementById('errorText');
+
+  if (errorText) {
+    errorText.textContent = message;
+  }
+  if (errorBox) {
+    errorBox.style.display = 'block';
+  }
+
+  const container = document.querySelector('.container');
+  if (container) {
+    container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function hideError() {
+  const errorBox = document.getElementById('errorMessage');
+  const errorText = document.getElementById('errorText');
+
+  if (errorBox) {
+    errorBox.style.display = 'none';
+  }
+  if (errorText) {
+    errorText.textContent = '';
+  }
+}
+
+function showLoading(message = 'Loading...') {
+      isLoading = true;
+      currentMessageIndex = 0;
+      const overlay = document.getElementById('loadingOverlay');
+      const messageEl = document.getElementById('loadingMessage');
+      
+      if (overlay && messageEl) {
+        messageEl.textContent = LOADING_MESSAGES[0];
+        overlay.style.display = 'flex';
+        
+        // Rotate through messages every 2 seconds
+        loadingMessageInterval = setInterval(() => {
+          currentMessageIndex = (currentMessageIndex + 1) % LOADING_MESSAGES.length;
+          messageEl.textContent = LOADING_MESSAGES[currentMessageIndex];
+        }, 2000);
+      }
+    }
+    
+    function hideLoading() {
+      isLoading = false;
+      if (loadingMessageInterval) {
+        clearInterval(loadingMessageInterval);
+        loadingMessageInterval = null;
+      }
+      const overlay = document.getElementById('loadingOverlay');
+      if (overlay) {
+        overlay.style.display = 'none';
+      }
+    }
+    
+    function retryLoad() {
+      hideError();
+      loadData();
+    }
+    
+    // ============================================================================
+    // DATA VALIDATION
+    // ============================================================================
+    
+    function validateData(data) {
+      if (!data || !Array.isArray(data)) {
+        throw new Error('Invalid data format: expected array');
+      }
+      
+      if (data.length === 0) {
+        throw new Error('No data available');
+      }
+      
+      // Validate first row has expected structure
+      const firstRow = data[0];
+      if (!firstRow || typeof firstRow !== 'object') {
+        throw new Error('Invalid data structure');
+      }
+      
+      return true;
+    }
+    
+    function sanitizeValue(value) {
+      if (value === null || value === undefined) {
+        return '';
+      }
+      // Escape HTML to prevent XSS
+      const div = document.createElement('div');
+      div.textContent = String(value);
+      return div.innerHTML;
+    }
+    
+    // ============================================================================
+    // DATA LOADING
+    // ============================================================================
+    
+    function loadData() {
+      try {
+        showLoading('Loading contract data...');
+        hideError();
+        
+        google.script.run
+          .withSuccessHandler(onDataLoaded)
+          .withFailureHandler(onError)
+          .loadDashboardData();
+          
+      } catch (error) {
+        onError(error);
+      }
+    }
+    
+    function onDataLoaded(result) {
+      try {
+        hideLoading();
+        
+        // Validate result
+        if (!result) {
+          throw new Error('No data returned from server. Please check that data has been imported.');
+        }
+        
+        if (!result.success) {
+          throw new Error(result.error || 'Failed to load data');
+        }
+        
+        if (!result.data || result.data.length === 0) {
+          throw new Error('No data found. Please import data using "USASpending Data → Import Latest CSV"');
+        }
+        
+        // Validate data structure
+        validateData(result.data);
+        
+        allData = result.data;
+        filteredData = allData;
+        
+        // Initialize UI
+        initializeColumnSelector();
+        updateStats();
+        populateFilters();
+            
+        // Show warning if data is limited
+        if (result.isLimited) {
+          showWarning(`Showing first ${result.recordCount.toLocaleString()} records out of ${result.totalRows.toLocaleString()} total. Use filters to narrow down results.`);
+        }
+        
+        console.log('Data loaded successfully:', {
+          fileName: result.fileName,
+          lastUpdated: result.lastUpdated,
+          recordCount: result.recordCount
+        });
+        
+      } catch (error) {
+        onError(error);
+      }
+    }
+    
+    function onError(error) {
+      console.error('Error details:', error);
+      hideLoading();
+      
+      const errorMsg = error.message || error.toString() || 'Unknown error occurred';
+      showError(`${errorMsg}\n\nPlease check:\n1. Data has been imported to sheet\n2. Run "USASpending Data → Import Latest CSV"\n3. Check Apps Script logs for details`);
+    }
+    
+    function showWarning(message) {
+      const warning = document.createElement('div');
+      warning.className = 'warning-message';
+      warning.innerHTML = `<strong>⚠️ Note:</strong> ${sanitizeValue(message)}`;
+      warning.style.cssText = 'background: #fff3cd; border: 1px solid #ffc107; padding: 1rem; margin: 1rem 0; border-radius: 8px;';
+      
+      const container = document.querySelector('.container');
+      const firstChild = container.querySelector('.stats-grid');
+      if (firstChild) {
+        container.insertBefore(warning, firstChild);
+      }
+    }
+    
+    // ============================================================================
+    // STATISTICS
+    // ============================================================================
+    
+    function applyServerStats(result) {
+  if (!result || !result.success || !result.stats) return;
+
+  const stats = result.stats;
+
+  document.getElementById('totalRecords').textContent =
+    (stats.totalRecords || 0).toLocaleString();
+
+  document.getElementById('totalValue').textContent =
+    '$' + (stats.totalValue || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+  document.getElementById('uniqueAgencies').textContent =
+    stats.agencies || 0;
+
+  document.getElementById('avgValue').textContent =
+    '$' + (stats.avgValue || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+}
+
+    
+    function updateStats() {
+      try {
+        const totalValue = filteredData.reduce((sum, row) => {
+          return sum + (parseFloat(row['Potential Total Value']) || 0);
+        }, 0);
+        
+        const avgValue = filteredData.length > 0 ? totalValue / filteredData.length : 0;
+        const uniqueAgencies = new Set(filteredData.map(row => row['Awarding Agency'])).size;
+        
+        document.getElementById('totalRecords').textContent = filteredData.length.toLocaleString();
+        document.getElementById('totalValue').textContent = '$' + totalValue.toLocaleString(undefined, {maximumFractionDigits: 0});
+        document.getElementById('uniqueAgencies').textContent = uniqueAgencies;
+        document.getElementById('avgValue').textContent = '$' + avgValue.toLocaleString(undefined, {maximumFractionDigits: 0});
+        
+      } catch (error) {
+        console.error('Error updating stats:', error);
+      }
+    }
+    
+    // ============================================================================
+    // FILTERS
+    // ============================================================================
+    
+    function populateFilters() {
+      try {
+        // Populate agency filter
+        const agencies = [...new Set(allData.map(row => row['Awarding Agency']))].sort();
+        const agencySelect = document.getElementById('agencyFilter');
+        agencySelect.innerHTML = '<option value="">All Agencies</option>';
+        agencies.forEach(agency => {
+          if (agency) {
+            const option = document.createElement('option');
+            option.value = agency;
+            option.textContent = agency;
+            agencySelect.appendChild(option);
+          }
+        });
+        
+        // Populate NAICS filter
+        const naicsCodes = [...new Set(allData.map(row => row['NAICS Code']))].sort();
+        const naicsSelect = document.getElementById('naicsFilter');
+        naicsSelect.innerHTML = '<option value="">All NAICS</option>';
+        naicsCodes.forEach(naics => {
+          if (naics) {
+            const option = document.createElement('option');
+            option.value = naics;
+            option.textContent = naics;
+            naicsSelect.appendChild(option);
+          }
+        });
+        
+      } catch (error) {
+        console.error('Error populating filters:', error);
+      }
+    }
+    
+    // Debounce function for auto-filtering
+    let filterTimeout = null;
+    
+//getfiltersfromUI version
+
+function getFiltersFromUI() {
+  const searchTerm = document.getElementById('searchTerm').value || '';
+  const agency = document.getElementById('agencyFilter').value || '';
+  const naics = document.getElementById('naicsFilter').value || '';
+  const minValueRaw = document.getElementById('minValue').value;
+  const expiration = document.getElementById('expirationFilter').value || '';
+
+  return {
+    text: searchTerm,
+    agency: agency,
+    naics: naics,
+    minValue: minValueRaw ? Number(minValueRaw) : 0,
+    expiration: expiration
+  };
+}
+
+function applyFilters() {
+  try {
+    const filters = getFiltersFromUI();
+    const toggleEl = document.getElementById('serverSideToggle');
+    const useServerSide = toggleEl ? toggleEl.checked : false;
+
+    // If server-side search is enabled, call Apps Script backend (now including Pagination)
+    if (useServerSide) {
+      showLoading('Running server-side search...');
+
+       
+        filters.page = currentPage;
+        filters.pageSize = DEFAULT_PAGE_SIZE;
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          hideLoading();
+
+          if (!result || !result.success) {
+            const msg = (result && result.error) || 'Server-side search failed.';
+            showError(msg);
+            return;
+          }
+
+          filteredData = result.data || [];
+          lastServerResultMeta = {
+            totalRows: result.totalRows || 0,
+            pageSize: result.pageSize || DEFAULT_PAGE_SIZE
+          };
+          
+          updateStats();
+          renderTable(filteredData);
+          updatePaginationControls(lastServerResultMeta);
+
+          if (result.isLimited) {
+            showWarning(
+              `Showing ${result.recordCount.toLocaleString()} of ${result.totalRows.toLocaleString()} rows (server-side limit). Refine filters for more precise results.`
+            );
+          }
+        })
+        .withFailureHandler(onError)
+        .searchData(filters);
+
+      return; // Skip client-side logic when using server
+    }
+
+    // -------------------------------
+    // Client-side filtering
+    // -------------------------------
+    currentPage = 1; //reset page when using client-side
+
+    const searchTerm = (filters.text || '').toLowerCase();
+    const agency = filters.agency;
+    const naics = filters.naics;
+    const minValue = filters.minValue || 0;
+    const expiration = filters.expiration;
+
+    filteredData = allData.filter(row => {
+      // Search term filter
+      if (searchTerm && !Object.values(row).some(val =>
+        String(val).toLowerCase().includes(searchTerm)
+      )) {
+        return false;
+      }
+
+      // Agency filter
+      if (agency && row['Awarding Agency'] !== agency) {
+        return false;
+      }
+
+      // NAICS filter
+      if (naics && row['NAICS Code'] !== naics) {
+        return false;
+      }
+
+      // Min value filter
+      if (minValue > 0) {
+        const value = parseFloat(row['Potential Total Value']) || 0;
+        if (value < minValue) {
+          return false;
+        }
+      }
+
+      // Expiration filter – using Expiration Status
+      if (expiration) {
+        const status = row['Expiration Status'] || '';
+        if (status !== expiration) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    updateStats();
+    renderTable(filteredData);
+
+    //Hide pagination controls in pure client-side mode
+    const controls = document.getElementById('paginationControls');
+    if (controls) {
+        controls.style.display = 'none';
+    }
+
+  } catch (error) {
+    console.error('Error applying filters:', error);
+    showError('Error applying filters: ' + error.message);
+  }
+}
+    
+    // Auto-filter with debouncing
+    function autoFilter() {
+      if (filterTimeout) {
+        clearTimeout(filterTimeout);
+      }
+      filterTimeout = setTimeout(() => {
+        applyFilters();
+      }, 300); // Wait 300ms after user stops typing
+    }
+
+    function resetFilters() {
+      try {
+        document.getElementById('searchTerm').value = '';
+        document.getElementById('agencyFilter').value = '';
+        document.getElementById('naicsFilter').value = '';
+        document.getElementById('minValue').value = '';
+        document.getElementById('expirationFilter').value = '';
+        
+        filteredData = allData;
+        updateStats();
+        renderTable(filteredData);
+        
+      } catch (error) {
+        console.error('Error resetting filters:', error);
+      }
+    }
+    
+    // ============================================================================
+    // COLUMN SELECTOR
+    // ============================================================================
+    
+    function initializeColumnSelector() {
+      try {
+        if (allData.length === 0) return;
+        
+        const allHeaders = Object.keys(allData[0]);
+       window.allAvailableColumns = [
+        ...COLUMN_ORDER.filter(h => allHeaders.includes(h)),
+        ...allHeaders.filter(h => !COLUMN_ORDER.includes(h))
+        ];
+        
+         // Fetch saved columns (if any) and then build checkboxes
+        google.script.run
+        .withSuccessHandler(function(result) {
+        if (result && result.success && result.columns) {
+          window.visibleColumns = result.columns;
+        }
+        buildColumnCheckboxes();
+        renderTable(filteredData);
+        })
+      .withFailureHandler(err => {
+        console.error('Error loading saved columns:', err);
+        buildColumnCheckboxes();
+        renderTable(filteredData);
+        })
+      .loadUserColumns();
+
+      } catch (error) {
+    console.error('Error initializing column selector:', error);
+  }
+}
+
+
+   function buildColumnCheckboxes() {
+  const container = document.getElementById('columnCheckboxes');
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  window.allAvailableColumns.forEach(col => {
+    const div = document.createElement('div');
+    div.className = 'column-checkbox';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.id = 'col_' + col.replace(/\s+/g, '_');
+    checkbox.checked = window.visibleColumns.includes(col);
+    checkbox.onchange = () => updateVisibleColumns();
+    checkbox.setAttribute('aria-label', `Toggle ${col} column`);
+
+    const label = document.createElement('label');
+    label.htmlFor = checkbox.id;
+    label.textContent = col;
+
+    div.appendChild(checkbox);
+    div.appendChild(label);
+    container.appendChild(div);
+  });
+}
+
+    
+    function toggleColumnSelector() {
+      const selector = document.getElementById('columnSelector');
+      const isVisible = selector.style.display !== 'none';
+      selector.style.display = isVisible ? 'none' : 'block';
+    }
+    
+    // Close column selector when clicking outside
+    document.addEventListener('click', function(e) {
+      const selector = document.getElementById('columnSelector');
+      const button = e.target.closest('button[onclick="toggleColumnSelector()"]');
+      const clickedInside = selector && selector.contains(e.target);
+      
+      if (!clickedInside && !button && selector && selector.style.display !== 'none') {
+        selector.style.display = 'none';
+      }
+    });
+    
+    function updateVisibleColumns() {
+      try {
+        window.visibleColumns = [];
+        window.allAvailableColumns.forEach(col => {
+          const checkbox = document.getElementById('col_' + col.replace(/\s+/g, '_'));
+          if (checkbox && checkbox.checked) {
+            window.visibleColumns.push(col);
+          }
+        });
+
+        google.script.run
+        .withFailureHandler(console.error)
+        .saveUserColumns(window.visibleColumns);
+
+        renderTable(filteredData);
+      } catch (error) {
+        console.error('Error updating visible columns:', error);
+      }
+    }
+    
+    function selectAllColumns() {
+      try {
+        window.allAvailableColumns.forEach(col => {
+          const checkbox = document.getElementById('col_' + col.replace(/\s+/g, '_'));
+          if (checkbox) checkbox.checked = true;
+        });
+        updateVisibleColumns();
+      } catch (error) {
+        console.error('Error selecting all columns:', error);
+      }
+    }
+    
+    function selectDefaultColumns() {
+      try {
+        window.allAvailableColumns.forEach(col => {
+          const checkbox = document.getElementById('col_' + col.replace(/\s+/g, '_'));
+          if (checkbox) checkbox.checked = DEFAULT_COLUMNS.includes(col);
+        });
+        updateVisibleColumns();
+      } catch (error) {
+        console.error('Error selecting default columns:', error);
+      }
+    }
+    
+    // ============================================================================
+    // TABLE RENDERING
+    // ============================================================================
+    
+ function renderTable(data) {
+
+  console.log("renderTable called:", {
+  dataLength: data ? data.length : null,
+  firstRow: data && data.length ? data[0] : null
+});
+
+
+  try {
+    const container = document.getElementById('tableContainer');
+    const recordCountEl = document.getElementById('recordCount');
+
+    if (!container) return;
+
+    const countText = (data && data.length ? data.length : 0) + ' records';
+    if (recordCountEl) {
+      recordCountEl.textContent = countText;
+    }
+
+    if (!data || data.length === 0) {
+      container.innerHTML = '<div class="loading"><p>No records match your filters</p></div>';
+      return;
+    }
+
+    const headers = window.visibleColumns && window.visibleColumns.length
+      ? window.visibleColumns
+      : Object.keys(data[0]);
+
+    // Make a shallow copy so we don't mutate original array
+    let rows = data.slice();
+
+    // Apply sorting if a column is selected
+    if (sortState.column) {
+      const col = sortState.column;
+      const dir = sortState.direction === 'desc' ? -1 : 1;
+
+      rows.sort((a, b) => {
+        let av = a[col];
+        let bv = b[col];
+
+        // Normalize undefined/null
+        av = (av === null || av === undefined) ? '' : av;
+        bv = (bv === null || bv === undefined) ? '' : bv;
+
+        // Try numeric compare first
+        const aNum = parseFloat(String(av).replace(/[^0-9.\-]/g, ''));
+        const bNum = parseFloat(String(bv).replace(/[^0-9.\-]/g, ''));
+
+        if (!isNaN(aNum) && !isNaN(bNum)) {
+          if (aNum < bNum) return -1 * dir;
+          if (aNum > bNum) return 1 * dir;
+          return 0;
+        }
+
+        // Fallback to string compare
+        const aStr = String(av).toLowerCase();
+        const bStr = String(bv).toLowerCase();
+
+        if (aStr < bStr) return -1 * dir;
+        if (aStr > bStr) return 1 * dir;
+        return 0;
+      });
+    }
+
+    // Build HTML
+    let html = '<table role="table"><thead><tr role="row">';
+    headers.forEach(header => {
+      const isSorted = sortState.column === header;
+      const directionSymbol = isSorted ? (sortState.direction === 'asc' ? ' ▲' : ' ▼') : '';
+      html += `<th role="columnheader" data-col="${sanitizeValue(header)}" style="cursor: pointer;">${sanitizeValue(header)}${directionSymbol}</th>`;
+    });
+    html += '</tr></thead><tbody>';
+
+    rows.forEach(row => {
+      html += '<tr role="row">';
+      headers.forEach(header => {
+        let value = row[header];
+
+        // Format currency
+        if (header === 'Potential Total Value' && value) {
+          value = '$' + parseFloat(value).toLocaleString();
+        }
+
+        // Format booleans
+        if (typeof value === 'boolean') {
+          value = value ? '✓' : '✗';
+        }
+
+        // Color coding for expiration status
+        if (header === 'Expiration Status') {
+          let color = '#666';
+          if (value === 'Expiring') color = '#dc3545';
+          else if (value === '1 Year Exp') color = '#ffc107';
+          else if (value === '2 Year Exp') color = '#28a745';
+          else if (value === 'Expired') color = '#6c757d';
+          value = `<span style="color: ${color}; font-weight: bold;">${sanitizeValue(value)}</span>`;
+        } else {
+          value = sanitizeValue(value) || '-';
+        }
+
+        html += `<td role="cell">${value}</td>`;
+      });
+      html += '</tr>';
+    });
+
+    html += '</tbody></table>';
+    container.innerHTML = html;
+
+    // Add click handlers for sortable columns
+    const headerCells = container.querySelectorAll('th[data-col]');
+    headerCells.forEach(th => {
+      th.addEventListener('click', function() {
+        const col = th.getAttribute('data-col');
+
+        if (sortState.column === col) {
+          // Toggle direction
+          sortState.direction = (sortState.direction === 'asc') ? 'desc' : 'asc';
+        } else {
+          sortState.column = col;
+          sortState.direction = 'asc';
+        }
+
+        // Re-render with new sort state
+        renderTable(filteredData);
+
+      });
+    });
+
+  } catch (error) {
+    console.error('Error rendering table:', error);
+    showError('Error displaying table: ' + error.message);
+  }
+}
+
+    
+
+    
+    // ============================================================================
+    // EXPORT
+    // ============================================================================
+    
+    function exportData() {
+      try {
+        if (filteredData.length === 0) {
+          alert('No data to export');
+          return;
+        }
+        
+        if (confirm(`Export ${filteredData.length} records to a new Google Sheet?`)) {
+          showLoading('Exporting data...');
+          
+          google.script.run
+            .withSuccessHandler(onExportSuccess)
+            .withFailureHandler(onExportError)
+            .exportToSheet(filteredData);  // NOTE: sheet name intentionally omitted for assessment
+        }
+        
+      } catch (error) {
+        console.error('Error exporting data:', error);
+        showError('Error exporting data: ' + error.message);
+      }
+    }
+    
+    function onExportSuccess(result) {
+      hideLoading();
+      if (result.success) {
+        alert('Export successful! Opening new sheet...');
+        window.open(result.url, '_blank');
+      } else {
+        showError('Export failed: ' + result.error);
+      }
+    }
+    
+    function onExportError(error) {
+      hideLoading();
+      showError('Export failed: ' + (error.message || error.toString()));
+    }
+    
+    // ============================================================================
+    // INITIALIZATION
+    // ============================================================================
+    
+    // Load data when page loads
+    window.addEventListener('DOMContentLoaded', function() {
+  console.log('Dashboard initializing...');
+  loadData();
+
+  google.script.run
+    .withSuccessHandler(applyServerStats)
+    .withFailureHandler(onError)
+    .getDashboardStats();
+
+  // Filters
+  document.getElementById('searchTerm').addEventListener('input', autoFilter);
+  document.getElementById('agencyFilter').addEventListener('change', function() {
+    currentPage = 1;
+    applyFilters();
+  });
+  document.getElementById('naicsFilter').addEventListener('change', function() {
+    currentPage = 1;
+    applyFilters();
+  });
+  document.getElementById('minValue').addEventListener('input', autoFilter);
+  document.getElementById('expirationFilter').addEventListener('change', function() {
+    currentPage = 1;
+    applyFilters();
+  });
+
+  const prevBtn = document.getElementById('prevPageBtn');
+  const nextBtn = document.getElementById('nextPageBtn');
+  if (prevBtn) {
+    prevBtn.addEventListener('click', function() {
+      if (currentPage > 1) {
+        currentPage--;
+        applyFilters();
+      }
+    });
+  }
+  if (nextBtn) {
+    nextBtn.addEventListener('click', function() {
+      currentPage++;
+      applyFilters();
+    });
+  }
+
+  const serverToggle = document.getElementById('serverSideToggle');
+  if (serverToggle) {
+    serverToggle.addEventListener('change', function() {
+      currentPage = 1;
+      applyFilters();
+    });
+  }
+});
+
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', function(e) {
+      // Ctrl/Cmd + F: Focus search
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+        e.preventDefault();
+        document.getElementById('searchTerm').focus();
+      }
+      
+      // Ctrl/Cmd + R: Reset filters
+      if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
+        e.preventDefault();
+        resetFilters();
+      }
+      
+      // Ctrl/Cmd + E: Export
+      if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+        e.preventDefault();
+        exportData();
+      }
+    });
+    
+    console.log('Dashboard script loaded successfully');
+  </script>
+</body>
+
+</html>
